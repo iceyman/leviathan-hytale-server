@@ -6,6 +6,16 @@
 set -e
 cd /home/container
 
+# The downloader is baked into /opt (outside the volume mount) at build
+# time — copy it in if this volume doesn't have it yet (e.g. after a fresh
+# Reinstall, or a first deploy).
+if [ ! -f "./hytale-downloader-linux-amd64" ]; then
+    echo "[entrypoint] Copying downloader into the server volume..."
+    cp /opt/hytale-downloader/hytale-downloader-linux-amd64 ./hytale-downloader-linux-amd64
+    cp /opt/hytale-downloader/hytale-downloader-windows-amd64.exe ./hytale-downloader-windows-amd64.exe 2>/dev/null || true
+    chmod +x ./hytale-downloader-linux-amd64
+fi
+
 if [ -f "Server/HytaleServer.jar" ]; then
     echo "[entrypoint] HytaleServer.jar already present — skipping download."
 else
@@ -55,10 +65,14 @@ else
 fi
 
 echo "[entrypoint] Starting Hytale server..."
+INIT_MEM="${INIT_MEMORY:-${MEMORY:-4G}}"
+MAX_MEM="${MAX_MEMORY:-${MEMORY:-4G}}"
 exec java \
-    -XX:InitialRAMPercentage="${INITIAL_RAM_PERCENT:-50}" \
-    -XX:MaxRAMPercentage="${MAX_RAM_PERCENT:-75}" \
+    -Xms"${INIT_MEM}" \
+    -Xmx"${MAX_MEM}" \
     -XX:+UseContainerSupport \
-    -XX:AOTCache=HytaleServer.aot \
+    $([ "${USE_AOT_CACHE:-true}" = "true" ] && echo "-XX:AOTCache=HytaleServer.aot") \
+    ${JVM_XX_OPTS} \
+    ${JVM_OPTS} \
     -jar Server/HytaleServer.jar \
     --assets Assets.zip

@@ -13,10 +13,20 @@ WORKDIR /home/container
 
 # Bake the downloader binaries into the image at build time, so a fresh
 # container never needs its own separate Phase 1 install step for this.
-RUN wget -q "https://downloader.hytale.com/hytale-downloader.zip" -O /tmp/pack.zip \
-    && unzip -q -o /tmp/pack.zip -d /home/container \
+# IMPORTANT: /home/container is Leviathan Panel's universal volume mount
+# point for every server (confirmed in local_docker.py) — anything baked
+# into the image at that path gets completely hidden the moment the panel
+# mounts the actual server volume there at runtime. Baking the downloader
+# there directly was a real bug caught on a live deploy: after Reinstall
+# (fresh, empty volume), /home/container showed completely empty even
+# though this RUN step had genuinely put files there at build time. Fixed
+# by baking into /opt instead — outside any mount point — and having
+# entrypoint.sh copy it into /home/container itself if missing there.
+RUN mkdir -p /opt/hytale-downloader \
+    && wget -q "https://downloader.hytale.com/hytale-downloader.zip" -O /tmp/pack.zip \
+    && unzip -q -o /tmp/pack.zip -d /opt/hytale-downloader \
     && rm -f /tmp/pack.zip \
-    && chmod +x /home/container/hytale-downloader-linux-amd64 2>/dev/null || true
+    && chmod +x /opt/hytale-downloader/hytale-downloader-linux-amd64 2>/dev/null || true
 
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
